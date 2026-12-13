@@ -1,0 +1,8 @@
+[submodule "third_party/Pi4"]
+	path = third_party/Pi4
+	url = https://github.com/Johannes-Herz/Pi4.git
+	branch = main
+[submodule "third_party/Pi3"]
+	path = third_party/Pi3
+	url = https://github.com/Johannes-Herz/Pi3.git
+	branch = evaluation
