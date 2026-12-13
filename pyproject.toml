@@ -1,0 +1,44 @@
+[project]
+name = "pi4x"
+version = "0.1.0"
+description = "TUM 3DML course project: Evaluating and extending pi4"
+readme = "README.md"
+authors = [
+    { name = "Johannes-Herz", email = "herz.johannes@gmx.net" },
+]
+requires-python = "==3.11.*"
+dependencies = [
+    # pi4 itself (from the submodule, editable) + its example extras (numpy, Pillow, opencv-python-headless)
+    "pi4[example]",
+    "torch==2.12.1",
+    "torchvision",
+    # Pi3 evaluation harness (third_party/Pi3, branch pi4-evaluation): we run its scripts, we don't install it
+    "hydra-core",
+    "hydra-colorlog",
+    "rootutils",
+    "evo",
+    "pandas",
+    "scipy",
+    "matplotlib",
+    "imageio",
+    "plyfile",
+    "tqdm",
+]
+
+[build-system]
+requires = ["uv_build>=0.12.23,<0.13.0"]
+build-backend = "uv_build"
+
+[tool.uv]
+# pi4 needs Linux + an NVIDIA GPU: edit code anywhere, install and run on the cluster
+environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]
+
+[tool.uv.sources]
+pi4 = { path = "third_party/Pi4", editable = true }
+torch = { index = "pytorch-cu126" }
+torchvision = { index = "pytorch-cu126" }
+
+[[tool.uv.index]]
+name = "pytorch-cu126"
+url = "https://download.pytorch.org/whl/cu126"
+explicit = true

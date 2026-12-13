@@ -1,0 +1,18 @@
+# data and results (never commit)
+data/
+outputs/
+checkpoints/
+*.safetensors
+
+# python / uv
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+
+# editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
