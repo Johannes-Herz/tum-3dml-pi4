@@ -5,6 +5,7 @@ description = "TUM 3DML course project: Evaluating and extending pi4"
 readme = "README.md"
 authors = [
     { name = "Johannes-Herz", email = "herz.johannes@gmx.net" },
+    { name = "Simon Jokel", email = "simon.jokel@tum.de" },
 ]
 requires-python = "==3.11.*"
 dependencies = [
@@ -23,6 +24,7 @@ dependencies = [
     "imageio",
     "plyfile",
     "tqdm",
+    "open3d>=0.20.0",
 ]
 
 [build-system]
