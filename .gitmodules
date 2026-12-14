@@ -8,4 +8,4 @@
 	branch = pi4-evaluation
 [submodule "third_party/CounterStrike"]
 	path = third_party/CounterStrike
-	url = https://github.com/AnirudhhRamesh/CounterStrike-Dataset.git
+	url = https://github.com/Johannes-Herz/CounterStrike-Dataset.git
