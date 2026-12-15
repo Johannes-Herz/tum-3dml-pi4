@@ -24,11 +24,10 @@ mkdir -p logs
 # Weights cache outside the home quota (change if your cluster has a scratch/work dir)
 export HF_HOME="${HF_HOME:-$ROOT/.cache/huggingface}"
 
-# Python env: the uv project env by default; on the ML3D cluster (driver 525) use the cu118 env:
-#   VENV=/cluster/52/<user>/venvs/pi4-cu118 bash scripts/.../eval_sintel.sh
+# Python env: the uv project env (.venv); VENV=<path> overrides it
 source "${VENV:-$ROOT/.venv}/bin/activate"
 python -c "import torch, triton; print('torch', torch.__version__, '| triton', triton.__version__)"
-python "$(find scripts -name check_sintel.py | head -1)" data/sintel/training
+python "$(find scripts -name check_datasets.py | head -1)" sintel
 
 cd third_party/Pi3   # the harness must run from its own root
 # Quote the list arguments, otherwise bash tries to expand the [ ] brackets
