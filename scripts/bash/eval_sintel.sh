@@ -14,7 +14,7 @@
 
 set -euo pipefail
 
-ROOT="${SLURM_SUBMIT_DIR:-$(cd "$(dirname "$0")/.." && pwd)}"
+ROOT="$(git -C "${SLURM_SUBMIT_DIR:-$(dirname "$0")}" rev-parse --show-toplevel)"   # repo root
 cd "$ROOT"
 mkdir -p logs
 
@@ -22,7 +22,7 @@ mkdir -p logs
 export HF_HOME="${HF_HOME:-$ROOT/.cache/huggingface}"
 
 source .venv/bin/activate
-python scripts/check_sintel.py data/sintel/training
+python "$(find scripts -name check_sintel.py | head -1)" data/sintel/training
 
 cd third_party/Pi3   # the harness must run from its own root
 # Quote the list arguments, otherwise bash tries to expand the [ ] brackets

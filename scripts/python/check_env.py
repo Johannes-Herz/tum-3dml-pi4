@@ -10,7 +10,16 @@ import subprocess
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+
+def find_root(start: Path) -> Path:
+    """Repo root = first parent folder that has a pyproject.toml (works from scripts/ or any subfolder)."""
+    for folder in [start, *start.parents]:
+        if (folder / "pyproject.toml").exists():
+            return folder
+    raise SystemExit(f"no pyproject.toml above {start}")
+
+
+ROOT = find_root(Path(__file__).resolve().parent)
 HARNESS = ROOT / "third_party" / "Pi3"
 results = []
 

@@ -1,13 +1,14 @@
 #!/bin/bash
 # Download the small evaluation datasets into data/ (on the cluster: a link to /cluster/5X/<user>/pi4-data).
 #
-#   bash scripts/download_eval_data.sh sintel nrgbd segtrackv2     # pick any of them
-#   bash scripts/download_eval_data.sh tracking                    # optional, see below
+#   bash <path>/download_eval_data.sh sintel nrgbd segtrackv2     # pick any of them
+#   bash <path>/download_eval_data.sh tracking                    # optional, see below
 #
 # Run it inside a session (salloc), not on the login node.
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"   # repo root, wherever this script lives
+CHECK_SINTEL="$(find "$ROOT/scripts" -name check_sintel.py | head -1)"
 DATA="$ROOT/data"
 mkdir -p "$DATA"
 
@@ -17,7 +18,7 @@ sintel() {  # mono depth, video depth, camera trajectory (ATE/RPE) - ~2 GB
   wget -nc http://files.is.tue.mpg.de/jwulff/sintel/MPI-Sintel-depth-training-20150305.zip
   unzip -qn MPI-Sintel-training_images.zip && unzip -qn MPI-Sintel-depth-training-20150305.zip
   rm -f MPI-Sintel-*.zip
-  python3 "$ROOT/scripts/check_sintel.py" "$DATA/sintel/training" || true
+  python3 "$CHECK_SINTEL" "$DATA/sintel/training" || true
 }
 
 nrgbd() {  # multiview reconstruction (Acc / Comp / NC) - one zip, no preprocessing
