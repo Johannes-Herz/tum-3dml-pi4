@@ -1,15 +1,17 @@
-"""Smoke test for the environment. Run from the repo root on the GPU machine:
+"""Smoke test for the environment. Run from the repo root on a GPU node:
 
     uv run python scripts/check_env.py
 
-Checks: CUDA + BF16, pi4 import + weights + forward (geometry and tracking),
-the Pi3 evaluation harness imports, and our own package.
+Checks: CUDA works (a real computation, not just "a GPU exists"), pi4 weights + forward
+(geometry and tracking), the Pi3 evaluation harness, and our own package pi4x.
 """
 
+import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+HARNESS = ROOT / "third_party" / "Pi3"
 results = []
 
 
@@ -17,8 +19,16 @@ def check(name, fn):
     try:
         info = fn()
         results.append((name, True, info or ""))
-    except Exception as e:  # noqa: BLE001 - we want to report every failure
-        results.append((name, False, f"{type(e).__name__}: {e}"))
+    except Exception as e:  # noqa: BLE001 - report every failure, keep going
+        msg = str(e).strip().splitlines()[0] if str(e).strip() else ""
+        results.append((name, False, f"{type(e).__name__}: {msg}"))
+
+
+def git(*args):
+    out = subprocess.run(
+        ["git", "-C", str(HARNESS), *args], capture_output=True, text=True
+    )
+    return out.stdout.strip() or out.stderr.strip()
 
 
 def cuda():
@@ -28,6 +38,10 @@ def cuda():
     assert torch.cuda.is_bf16_supported(), (
         "GPU has no BF16 support (need Ampere or newer)"
     )
+    x = torch.ones(
+        1024, 1024, device="cuda"
+    )  # a real allocation + kernel, catches busy/broken GPUs
+    assert float((x @ x)[0, 0]) == 1024.0
     name = torch.cuda.get_device_name(0)
     mem = torch.cuda.get_device_properties(0).total_memory / 2**30
     return (
@@ -64,30 +78,38 @@ def pi4_forward():
 
 
 def harness():
-    harness_root = ROOT / "third_party" / "Pi3"
-    assert (harness_root / "videodepth" / "infer.py").exists(), (
-        "third_party/Pi3 is not on the evaluation branch (run: git submodule update --init)"
-    )
-    assert (harness_root / "utils" / "models.py").exists(), (
-        "pi4 adapter missing: switch third_party/Pi3 to branch pi4-evaluation"
-    )
-    sys.path.insert(0, str(harness_root))
+    if not HARNESS.exists() or not any(HARNESS.iterdir()):
+        raise AssertionError(
+            "third_party/Pi3 is empty -> run: git submodule update --init"
+        )
+    where = f"branch '{git('rev-parse', '--abbrev-ref', 'HEAD')}', commit {git('rev-parse', '--short', 'HEAD')}"
+    if not (HARNESS / "videodepth" / "infer.py").exists():
+        raise AssertionError(
+            f"no evaluation code in third_party/Pi3 ({where}) -> "
+            "git -C third_party/Pi3 switch pi4-evaluation"
+        )
+    if not (HARNESS / "utils" / "models.py").exists():
+        raise AssertionError(
+            f"evaluation code found but no pi4 adapter ({where}) -> "
+            "switch to pi4-evaluation / apply pi4-eval-adapter.patch"
+        )
+    sys.path.insert(0, str(HARNESS))
     from pi3.models.pi3 import Pi3  # noqa: F401
-    import hydra, rootutils, evo  # noqa: F401,E401
+    import hydra, rootutils, evo, open3d  # noqa: F401,E401
 
-    return "pi3 model code + hydra, rootutils, evo import"
+    return f"{where}; pi3 model code + hydra, rootutils, evo, open3d import"
 
 
 def own_package():
-    import pi4_project  # noqa: F401
+    import pi4x
 
-    return "pi4_project imports"
+    return f"pi4x imports from {Path(pi4x.__file__).parent}"
 
 
-check("CUDA + BF16", cuda)
+check("CUDA computation", cuda)
 check("pi4 weights + forward", pi4_forward)
 check("Pi3 evaluation harness", harness)
-check("pi4_project package", own_package)
+check("pi4x package", own_package)
 
 print()
 for name, ok, info in results:
