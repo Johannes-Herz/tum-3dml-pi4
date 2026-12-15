@@ -11,8 +11,10 @@ requires-python = "==3.11.*"
 dependencies = [
     # pi4 itself (from the submodule, editable) + its example extras (numpy, Pillow, opencv-python-headless)
     "pi4[example]",
-    "torch==2.12.1",
-    "torchvision",
+    # The ML3D cluster's NVIDIA driver (525 = CUDA 12.0) is too old for torch 2.12 (CUDA >= 12.6 only),
+    # so we run torch 2.7.1+cu118 (works on old and new drivers). Verified on TUINI15-VC52.
+    "torch==2.7.1",
+    "torchvision==0.22.1",
     # Pi3 evaluation harness (third_party/Pi3, branch pi4-evaluation): we run its scripts, we don't install it
     "hydra-core",
     "hydra-colorlog",
@@ -24,7 +26,7 @@ dependencies = [
     "imageio",
     "plyfile",
     "tqdm",
-    "open3d==0.19.0",
+    "open3d==0.19.0",  # reconstruction eval (mv_recon); 0.20 has no build for the cluster (glibc 2.31)
 ]
 
 [build-system]
@@ -34,13 +36,19 @@ build-backend = "uv_build"
 [tool.uv]
 # pi4 needs Linux + an NVIDIA GPU: edit code anywhere, install and run on the cluster
 environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]
+# Overrule pinned versions of other packages:
+#  - pi4 declares torch==2.12.1  -> we use 2.7.1 (see above)
+#  - torch 2.7.1 declares triton==3.3.1 -> FlexGEMM's kernels (used by pi4) need triton 3.7.1
+# To go back to the official setup on a machine with driver >= 560: delete this override, set
+# torch==2.12.1 / torchvision (unpinned) above and the index URL below to .../whl/cu126.
+override-dependencies = ["torch==2.7.1", "triton==3.7.1"]
 
 [tool.uv.sources]
 pi4 = { path = "third_party/Pi4", editable = true }
-torch = { index = "pytorch-cu126" }
-torchvision = { index = "pytorch-cu126" }
+torch = { index = "pytorch-cu118" }
+torchvision = { index = "pytorch-cu118" }
 
 [[tool.uv.index]]
-name = "pytorch-cu126"
-url = "https://download.pytorch.org/whl/cu126"
+name = "pytorch-cu118"
+url = "https://download.pytorch.org/whl/cu118"
 explicit = true
