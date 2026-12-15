@@ -8,7 +8,7 @@
 set -euo pipefail
 
 ROOT="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"   # repo root, wherever this script lives
-CHECK_SINTEL="$(find "$ROOT/scripts" -name check_sintel.py | head -1)"
+CHECK="$(find "$ROOT/scripts" -name check_datasets.py | head -1)"
 DATA="$ROOT/data"
 mkdir -p "$DATA"
 
@@ -24,7 +24,7 @@ sintel() {  # mono depth, video depth, camera trajectory (ATE/RPE) - ~2 GB
   "${WGET[@]}" http://files.is.tue.mpg.de/jwulff/sintel/MPI-Sintel-depth-training-20150305.zip
   unzip -qn MPI-Sintel-training_images.zip && unzip -qn MPI-Sintel-depth-training-20150305.zip
   rm -f MPI-Sintel-*.zip
-  python3 "$CHECK_SINTEL" "$DATA/sintel/training" || true
+  (cd "$ROOT" && uv run python "$CHECK" sintel) || true
 }
 
 nrgbd() {  # multiview reconstruction (Acc / Comp / NC) - one zip, no preprocessing
@@ -32,16 +32,21 @@ nrgbd() {  # multiview reconstruction (Acc / Comp / NC) - one zip, no preprocess
   "${WGET[@]}" http://kaldir.vc.in.tum.de/neural_rgbd/neural_rgbd_data.zip
   unzip -qn neural_rgbd_data.zip && rm -f neural_rgbd_data.zip
   # the harness wants data/nrgbd/<scene>/{images,depth,poses.txt}: find the folder that holds the scenes
-  scene_root="$(dirname "$(dirname "$(find . -name poses.txt | head -1)")")"
-  rm -rf "$DATA/nrgbd" && mv "$scene_root" "$DATA/nrgbd" && cd "$DATA" && rm -rf "$DATA/nrgbd_tmp"
-  echo "NRGBD scenes:"; ls "$DATA/nrgbd"
+  scene_root="$(dirname "$(dirname "$(find . -name poses.txt | head -1)")")"   # "." if scenes sit at the top
+  cd "$DATA" && rm -rf "$DATA/nrgbd"
+  if [ "$scene_root" = "." ]; then
+    mv "$DATA/nrgbd_tmp" "$DATA/nrgbd"
+  else
+    mv "$DATA/nrgbd_tmp/$scene_root" "$DATA/nrgbd" && rm -rf "$DATA/nrgbd_tmp"
+  fi
+  (cd "$ROOT" && uv run python "$CHECK" nrgbd) || true
 }
 
 segtrackv2() {  # moving-object segmentation (J / F / J&F) - ~200 MB
   mkdir -p "$DATA/segtrackv2" && cd "$DATA/segtrackv2"
   "${WGET[@]}" https://web.engr.oregonstate.edu/~lif/SegTrack2/SegTrackv2.zip
   unzip -qn SegTrackv2.zip && rm -f SegTrackv2.zip
-  ls "$DATA/segtrackv2"
+  (cd "$ROOT" && uv run python "$CHECK" segtrackv2) || true
 }
 
 tracking() {  # 2D/3D tracking (APD / AJ): Track4World's released subsets.
@@ -58,7 +63,7 @@ with RemoteZip(url) as z:
     for n in names:
         z.extract(n, ".")
 EOF
-  find . -maxdepth 4 -type d -name "*_mini"
+  (cd "$ROOT" && uv run python "$CHECK" tracking) || true
 }
 
 [ $# -eq 0 ] && { echo "usage: $0 sintel nrgbd segtrackv2 [tracking]"; exit 1; }
