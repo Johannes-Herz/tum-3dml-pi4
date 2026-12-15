@@ -1,54 +1,37 @@
 #!/bin/bash
-# Reproduce the Sintel numbers of pi3 (harness check) and pi4 (paper check).
-#
-# Run from the repo root on the cluster, either
-#   interactively on a GPU node:   bash scripts/eval_sintel.sh
-#   or as a Slurm job:             sbatch scripts/eval_sintel.sh
-#
-# Needs: `uv sync` done, data/sintel/training present, third_party/Pi3/data -> ../../data.
-#SBATCH --job-name=sintel-eval
+# Sintel: monocular depth (paper Table 2a), video depth (2b), camera trajectory (2c).
+#   bash scripts/bash/eval_sintel.sh                 (in a GPU session)
+#   sbatch scripts/bash/eval_sintel.sh               (from the login node; log in logs/)
+#   MODELS=pi4 bash scripts/bash/eval_sintel.sh      (skip the pi3 check)
+#SBATCH --job-name=eval-sintel
 #SBATCH --gpus=1
 #SBATCH --exclude=TUINI15-VC51
-#SBATCH --time=01:00:00
+#SBATCH --time=02:00:00
 #SBATCH --output=logs/%x-%j.out
 
-set -euo pipefail
-
-# Repo root: from the script's own location; under sbatch the script runs from a spool copy,
-# so fall back to the folder sbatch was called from.
 ROOT="$(git -C "$(dirname "$0")" rev-parse --show-toplevel 2>/dev/null \
      || git -C "${SLURM_SUBMIT_DIR:-$PWD}" rev-parse --show-toplevel)"
-cd "$ROOT"
-mkdir -p logs
+source "$ROOT/scripts/bash/_eval_common.sh"
 
-# Weights cache outside the home quota (change if your cluster has a scratch/work dir)
-export HF_HOME="${HF_HOME:-$ROOT/.cache/huggingface}"
-
-# Python env: the uv project env (.venv); VENV=<path> overrides it
-source "${VENV:-$ROOT/.venv}/bin/activate"
-python -c "import torch, triton; print('torch', torch.__version__, '| triton', triton.__version__)"
-python "$(find scripts -name check_datasets.py | head -1)" sintel
-
-cd third_party/Pi3   # the harness must run from its own root
-# Quote the list arguments, otherwise bash tries to expand the [ ] brackets
 DS='eval_datasets=[sintel]'
+check_data sintel
 
-echo "=== pi3: video depth (harness check)"
-python videodepth/infer.py model=pi3 "$DS"
-python videodepth/eval.py  model=pi3 "$DS"
+for m in $MODELS; do
+  echo; echo "=== $m: monocular depth"
+  py monodepth/infer.py  model=$m "$DS"
+  py monodepth/eval.py   model=$m "$DS"
+  echo; echo "=== $m: video depth"
+  py videodepth/infer.py model=$m "$DS"
+  py videodepth/eval.py  model=$m "$DS"
+  echo; echo "=== $m: camera trajectory"
+  py relpose/eval_dist.py model=$m "$DS"
+done
 
-echo "=== pi4: video depth"
-python videodepth/infer.py model=pi4 "$DS"
-python videodepth/eval.py  model=pi4 "$DS"
-
-echo "=== pi3 + pi4: camera pose"
-python relpose/eval_dist.py model=pi3 "$DS"
-python relpose/eval_dist.py model=pi4 "$DS"
-
-echo
-echo "=== Results (paper: pi4 AbsRel 0.160 / delta1 77.0 | ATE 0.0318, RPE-t 0.0166, RPE-r 0.2527)"
-echo "===          (paper: pi3 AbsRel 0.211 / delta1 72.7 | ATE 0.0733, RPE-t 0.0390, RPE-r 0.2773)"
-for m in pi3 pi4; do
-  echo "--- $m video depth:"; cat "outputs/$m/videodepth/sintel-metric-scale&shift.csv"
-  echo "--- $m pose:";        cat "outputs/$m/relpose-distance/sintel-metric.csv"
+echo; echo "=================== Results ==================="
+echo "Paper pi4: mono AbsRel 0.256 / d1 68.0 | video AbsRel 0.160 / d1 77.0 | ATE 0.0318, RPE-t 0.0166, RPE-r 0.2527"
+echo "Paper pi3: video AbsRel 0.211 / d1 72.7 | ATE 0.0733, RPE-t 0.0390, RPE-r 0.2773"
+for m in $MODELS; do
+  show "$m mono depth"        "$m/monodepth/sintel-metric.csv"
+  show "$m video depth"       "$m/videodepth/sintel-metric-scale&shift.csv"
+  show "$m camera trajectory" "$m/relpose-distance/sintel-metric.csv"
 done
