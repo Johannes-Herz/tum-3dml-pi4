@@ -1,0 +1,58 @@
+#!/bin/bash
+# Download the small evaluation datasets into data/ (on the cluster: a link to /cluster/5X/<user>/pi4-data).
+#
+#   bash scripts/download_eval_data.sh sintel nrgbd segtrackv2     # pick any of them
+#   bash scripts/download_eval_data.sh tracking                    # optional, see below
+#
+# Run it inside a session (salloc), not on the login node.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+DATA="$ROOT/data"
+mkdir -p "$DATA"
+
+sintel() {  # mono depth, video depth, camera trajectory (ATE/RPE) - ~2 GB
+  mkdir -p "$DATA/sintel" && cd "$DATA/sintel"
+  wget -nc http://files.is.tue.mpg.de/sintel/MPI-Sintel-training_images.zip
+  wget -nc http://files.is.tue.mpg.de/jwulff/sintel/MPI-Sintel-depth-training-20150305.zip
+  unzip -qn MPI-Sintel-training_images.zip && unzip -qn MPI-Sintel-depth-training-20150305.zip
+  rm -f MPI-Sintel-*.zip
+  python3 "$ROOT/scripts/check_sintel.py" "$DATA/sintel/training" || true
+}
+
+nrgbd() {  # multiview reconstruction (Acc / Comp / NC) - one zip, no preprocessing
+  mkdir -p "$DATA/nrgbd_tmp" && cd "$DATA/nrgbd_tmp"
+  wget -nc http://kaldir.vc.in.tum.de/neural_rgbd/neural_rgbd_data.zip
+  unzip -qn neural_rgbd_data.zip && rm -f neural_rgbd_data.zip
+  # the harness wants data/nrgbd/<scene>/{images,depth,poses.txt}: find the folder that holds the scenes
+  scene_root="$(dirname "$(dirname "$(find . -name poses.txt | head -1)")")"
+  rm -rf "$DATA/nrgbd" && mv "$scene_root" "$DATA/nrgbd" && cd "$DATA" && rm -rf "$DATA/nrgbd_tmp"
+  echo "NRGBD scenes:"; ls "$DATA/nrgbd"
+}
+
+segtrackv2() {  # moving-object segmentation (J / F / J&F) - ~200 MB
+  mkdir -p "$DATA/segtrackv2" && cd "$DATA/segtrackv2"
+  wget -nc https://web.engr.oregonstate.edu/~lif/SegTrack2/SegTrackv2.zip
+  unzip -qn SegTrackv2.zip && rm -f SegTrackv2.zip
+  ls "$DATA/segtrackv2"
+}
+
+tracking() {  # 2D/3D tracking (APD / AJ): Track4World's released subsets.
+  # The full zip is 31.5 GB (it also holds flow and point-cloud sets). This reads the zip's index over
+  # HTTP and extracts only the three 3D-tracking folders the paper uses (ADT, PointOdyssey, PStudio).
+  mkdir -p "$DATA/track4world" && cd "$DATA/track4world"
+  uv run --no-project --with remotezip python - << 'EOF'
+from remotezip import RemoteZip
+url = "https://huggingface.co/TencentARC/Track4World/resolve/main/evaluation_datasets.zip"
+want = ("adt_mini", "po_mini", "pstudio_mini")
+with RemoteZip(url) as z:
+    names = [n for n in z.namelist() if any(f"/{w}/" in f"/{n}" for w in want)]
+    print(f"extracting {len(names)} files ...")
+    for n in names:
+        z.extract(n, ".")
+EOF
+  find . -maxdepth 4 -type d -name "*_mini"
+}
+
+[ $# -eq 0 ] && { echo "usage: $0 sintel nrgbd segtrackv2 [tracking]"; exit 1; }
+for ds in "$@"; do echo "=== $ds"; "$ds"; done
