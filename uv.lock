@@ -232,7 +232,7 @@ wheels = [
 
 [[package]]
 name = "evo"
-version = "1.38.3"
+version = "1.37.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "argcomplete" },
@@ -250,9 +250,9 @@ dependencies = [
     { name = "scipy" },
     { name = "seaborn" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/a0/52/fd314b6a3601ec31a4c58a225dc96808a14d74539a6f83a939039230ba73/evo-1.38.3.tar.gz", hash = "sha256:505b3743d1ea51f8d0ea893828bb71a0541fefc9b355a4aa8dd91c5b80f036b8", size = 10282200, upload-time = "2026-12-02T13:50:07.73Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/cd/83/fec8463022608439579c969d24e1e06177e493948d582f08040deffb8571/evo-1.37.1.tar.gz", hash = "sha256:310362579fc9a7c68b2a7e6ff2b947fd2698846aef90fd8e8f68bc0b44f31343", size = 10267349, upload-time = "2026-08-31T12:41:41.862Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/6e/6a/8e947bbaada4f34cc18fd3309a21fe15da4899e0808e5a4eb814fc4731f1/evo-1.38.3-py3-none-any.whl", hash = "sha256:79f82b938ad0b2130a1b1b10de92fdb121391f7c553e2e253e1528287dde684f", size = 166431, upload-time = "2026-12-02T13:50:05.143Z" },
+    { url = "https://files.pythonhosted.org/packages/60/c0/f88532d6d911d7133aecbe36b299f8d30989fd1dd9339d6671ca79cdb39b/evo-1.37.1-py3-none-any.whl", hash = "sha256:ac8f73572eca89eff4d9d3762909703e7e61c70a0d93d9884978d91a68ddbf63", size = 162403, upload-time = "2026-08-31T12:41:38.908Z" },
 ]
 
 [[package]]
@@ -1020,7 +1020,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "evo" },
+    { name = "evo", specifier = "<1.38" },
     { name = "hydra-colorlog" },
     { name = "hydra-core" },
     { name = "imageio" },

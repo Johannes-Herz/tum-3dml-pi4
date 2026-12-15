@@ -19,7 +19,7 @@ dependencies = [
     "hydra-core",
     "hydra-colorlog",
     "rootutils",
-    "evo",
+    "evo<1.38",        # evo 1.38 changed ape()/rpe() and timestamp handling the Pi3 harness relies on
     "pandas",
     "scipy",
     "matplotlib<3.9", # Pi3 harness uses mpl.cm.get_cmap (removed in matplotlib 3.9)
