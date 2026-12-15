@@ -22,7 +22,7 @@ dependencies = [
     "evo",
     "pandas",
     "scipy",
-    "matplotlib",
+    "matplotlib<3.9", # Pi3 harness uses mpl.cm.get_cmap (removed in matplotlib 3.9)
     "imageio",
     "plyfile",
     "tqdm",
