@@ -12,10 +12,16 @@ CHECK_SINTEL="$(find "$ROOT/scripts" -name check_sintel.py | head -1)"
 DATA="$ROOT/data"
 mkdir -p "$DATA"
 
+# The cluster's system CA list (Ubuntu 20.04) is too old for some servers (e.g. Oregon State).
+# Use the up-to-date certifi bundle from the project env when available; certificates are still verified.
+CA="$(cd "$ROOT" && uv run --quiet python -c 'import certifi; print(certifi.where())' 2>/dev/null || true)"
+WGET=(wget -nc)
+[ -n "$CA" ] && [ -f "$CA" ] && WGET+=(--ca-certificate="$CA")
+
 sintel() {  # mono depth, video depth, camera trajectory (ATE/RPE) - ~2 GB
   mkdir -p "$DATA/sintel" && cd "$DATA/sintel"
-  wget -nc http://files.is.tue.mpg.de/sintel/MPI-Sintel-training_images.zip
-  wget -nc http://files.is.tue.mpg.de/jwulff/sintel/MPI-Sintel-depth-training-20150305.zip
+  "${WGET[@]}" http://files.is.tue.mpg.de/sintel/MPI-Sintel-training_images.zip
+  "${WGET[@]}" http://files.is.tue.mpg.de/jwulff/sintel/MPI-Sintel-depth-training-20150305.zip
   unzip -qn MPI-Sintel-training_images.zip && unzip -qn MPI-Sintel-depth-training-20150305.zip
   rm -f MPI-Sintel-*.zip
   python3 "$CHECK_SINTEL" "$DATA/sintel/training" || true
@@ -23,7 +29,7 @@ sintel() {  # mono depth, video depth, camera trajectory (ATE/RPE) - ~2 GB
 
 nrgbd() {  # multiview reconstruction (Acc / Comp / NC) - one zip, no preprocessing
   mkdir -p "$DATA/nrgbd_tmp" && cd "$DATA/nrgbd_tmp"
-  wget -nc http://kaldir.vc.in.tum.de/neural_rgbd/neural_rgbd_data.zip
+  "${WGET[@]}" http://kaldir.vc.in.tum.de/neural_rgbd/neural_rgbd_data.zip
   unzip -qn neural_rgbd_data.zip && rm -f neural_rgbd_data.zip
   # the harness wants data/nrgbd/<scene>/{images,depth,poses.txt}: find the folder that holds the scenes
   scene_root="$(dirname "$(dirname "$(find . -name poses.txt | head -1)")")"
