@@ -14,14 +14,20 @@
 
 set -euo pipefail
 
-ROOT="$(git -C "${SLURM_SUBMIT_DIR:-$(dirname "$0")}" rev-parse --show-toplevel)"   # repo root
+# Repo root: from the script's own location; under sbatch the script runs from a spool copy,
+# so fall back to the folder sbatch was called from.
+ROOT="$(git -C "$(dirname "$0")" rev-parse --show-toplevel 2>/dev/null \
+     || git -C "${SLURM_SUBMIT_DIR:-$PWD}" rev-parse --show-toplevel)"
 cd "$ROOT"
 mkdir -p logs
 
 # Weights cache outside the home quota (change if your cluster has a scratch/work dir)
 export HF_HOME="${HF_HOME:-$ROOT/.cache/huggingface}"
 
-source .venv/bin/activate
+# Python env: the uv project env by default; on the ML3D cluster (driver 525) use the cu118 env:
+#   VENV=/cluster/52/<user>/venvs/pi4-cu118 bash scripts/.../eval_sintel.sh
+source "${VENV:-$ROOT/.venv}/bin/activate"
+python -c "import torch, triton; print('torch', torch.__version__, '| triton', triton.__version__)"
 python "$(find scripts -name check_sintel.py | head -1)" data/sintel/training
 
 cd third_party/Pi3   # the harness must run from its own root
