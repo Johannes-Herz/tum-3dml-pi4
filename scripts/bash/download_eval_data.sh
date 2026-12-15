@@ -33,7 +33,7 @@ nrgbd() {  # multiview reconstruction (Acc / Comp / NC) - one zip, no preprocess
 
 segtrackv2() {  # moving-object segmentation (J / F / J&F) - ~200 MB
   mkdir -p "$DATA/segtrackv2" && cd "$DATA/segtrackv2"
-  wget -nc https://web.engr.oregonstate.edu/~lif/SegTrack2/SegTrackv2.zip
+  "${WGET[@]}" https://web.engr.oregonstate.edu/~lif/SegTrack2/SegTrackv2.zip
   unzip -qn SegTrackv2.zip && rm -f SegTrackv2.zip
   ls "$DATA/segtrackv2"
 }
