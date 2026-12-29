@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>π⁴ comparison viewer</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+</head>
+<body>
+  <main>
+    <section id="viewport" aria-label="3D view">
+      <header>
+        <strong class="brand">π<sup>4</sup></strong>
+        <label class="sequence">Sequence <select id="sequence"></select></label>
+        <ul class="legend">
+          <li><i style="background:var(--pi4)"></i>π⁴</li>
+          <li><i style="background:var(--run)"></i><span id="legend-run">run</span></li>
+          <li><i style="background:var(--gt)"></i>ground truth</li>
+        </ul>
+      </header>
+      <div class="view-buttons">
+        <button id="fit-cameras" title="Move the view to the cameras (C)">Cameras</button>
+        <button id="fit-scene" title="Show the whole scene (S)">Scene</button>
+        <button id="look-through" title="Look through the current camera (L)" aria-pressed="false">Look through</button>
+      </div>
+      <figure class="image-inset" id="image-inset">
+        <canvas id="image" role="img" aria-label="Input image of the current frame"></canvas>
+        <figcaption><span id="image-note"></span><button id="enlarge" aria-pressed="false">Enlarge</button></figcaption>
+      </figure>
+      <p id="banner" role="status" hidden></p>
+      <p id="loading" role="status">Loading…</p>
+      <div class="dock">
+        <button id="play" class="primary" aria-label="Play" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="icon-play" d="m8 5 11 7-11 7Z"/><path class="icon-pause" d="M8 5h3v14H8zM14 5h3v14h-3z"/></svg></button>
+        <label class="timeline"><span>Frame <output id="frame-value"></output></span><input id="frame" type="range" min="0" max="0" value="0"></label>
+      </div>
+    </section>
+    <aside aria-label="Comparison">
+      <section>
+        <h2>Result</h2>
+        <div id="runs" class="runs" role="radiogroup" aria-label="Result to compare with pi4"></div>
+        <p class="hint">Camera error (ATE), lower is better. Each result is aligned to the ground truth on its own.</p>
+      </section>
+      <section>
+        <h2>Change</h2>
+        <button id="before" class="wide" aria-pressed="false">Show π⁴ (before)</button>
+        <p class="hint">Or hold <kbd>B</kbd> to flip back and forth.</p>
+        <label class="field"><span>Exaggerate change <output id="amount-value"></output></span><input id="amount" type="range" min="0" max="3" step="0.05" value="0"></label>
+        <p id="amount-note" class="note" hidden>Not to scale: cameras, points and landmarks moved further than they really did.</p>
+        <dl id="numbers"></dl>
+      </section>
+      <section>
+        <h2>Camera error per frame</h2>
+        <div id="error-chart"></div>
+        <p class="hint">In Sintel units, after alignment. Click to jump to a frame.</p>
+      </section>
+      <div id="layers"></div>
+      <section>
+        <h2>Display</h2>
+        <label class="field"><span>Points from</span><select id="mode"><option value="current">current frame</option><option value="until">frames so far</option><option value="all">all frames</option></select></label>
+        <label class="field"><span>Point size <output id="size-value"></output></span><input id="size" type="range" min="1" max="8" step="0.5" value="3"></label>
+        <label class="field"><span>Fade points <output id="fade-value"></output></span><input id="fade" type="range" min="0" max="1" step="0.05" value="0"></label>
+        <label class="field"><span>Hide points beyond <output id="far-value"></output></span><input id="far" type="range" min="0" max="1" step="0.01" value="1"></label>
+        <label class="field" id="confidence-field"><span>Minimum confidence <output id="confidence-value"></output></span><input id="confidence" type="range" min="0" max="1" step="0.01" value="0.05"></label>
+        <label class="check" id="moving-field"><span>Hide moving objects of other frames</span><input id="hide-moving" type="checkbox" checked></label>
+        <label class="field"><span>Camera size <output id="camera-size-value"></output></span><input id="camera-size" type="range" min="0.02" max="0.6" step="0.01" value="0.12"></label>
+        <label class="check"><span>π⁴ cameras</span><input id="show-pi4" type="checkbox" checked></label>
+        <label class="check"><span>Ground-truth cameras</span><input id="show-gt" type="checkbox" checked></label>
+        <label class="check"><span>Lines between matching cameras</span><input id="show-links" type="checkbox" checked></label>
+        <label class="field"><span>Align ground truth to</span><select id="gt-align"><option value="run">the shown result (as for the ATE)</option><option value="pi4">π⁴</option></select></label>
+        <p class="hint">Position, rotation and size of the whole path are arbitrary, so one path has to be fitted to the other. While the change is exaggerated, the ground truth is always aligned to π⁴.</p>
+      </section>
+      <p class="hint keys"><kbd>Space</kbd> play · <kbd>←</kbd> <kbd>→</kbd> frame · <kbd>[</kbd> <kbd>]</kbd> step · drag to orbit, shift-drag to pan, scroll to zoom</p>
+    </aside>
+  </main>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

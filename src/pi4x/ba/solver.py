@@ -10,6 +10,7 @@ predicted depth per camera. Priors keep the optional unknowns (and, if wanted, t
 Poses are updated on the left of world-to-camera, P_cam <- exp(xi) P_cam, xi = (translation, rotation).
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import torch
@@ -269,6 +270,7 @@ def bundle_adjustment(
     min_observations: int = 10,
     max_iterations: int = 50,
     tolerance: float = 1e-6,
+    on_step: Callable[[BAResult], None] | None = None,
 ) -> BAResult:
     """
     Args:
@@ -285,6 +287,7 @@ def bundle_adjustment(
                       rotation_sigma: rad)
         fixed_frame:  this camera does not move (otherwise the whole scene could)
         min_observations: cameras with fewer observations keep their pose
+        on_step:      called with the start and with the result so far after every accepted step (for viewer/)
     """
     if refine_depth and depths is None:
         raise ValueError("refine_depth needs depths")
@@ -332,8 +335,25 @@ def bundle_adjustment(
             cost = cost.new_tensor(float("inf"))
         return points, residuals, weights, cost
 
+    moved = free[:-1].reshape(T, CAMERA_PARAMS)[:, 0]
+
+    def as_result(converged: bool) -> BAResult:
+        refined = camera_poses.clone()
+        refined[moved] = torch.linalg.inv(state.w2c[moved])
+        return BAResult(
+            refined.to(dtype),
+            state.landmarks.to(dtype),
+            float(state.log_focal.exp()),
+            state.depth_scale.to(dtype),
+            (state.depth_shift * depth_unit).to(dtype),
+            list(costs),
+            converged,
+        )
+
     points, residuals, weights, cost = evaluate(state)
     costs, converged = [float(cost)], False
+    if on_step is not None:
+        on_step(as_result(False))
     damping = 1e-3
     for _ in range(max_iterations if free.any() else 0):
         jacobians = compute_jacobians(points, state, data)
@@ -350,19 +370,10 @@ def bundle_adjustment(
         state = new_state
         points, residuals, weights, cost = candidate
         costs.append(float(cost))
+        if on_step is not None:
+            on_step(as_result(False))
         if costs[-2] - costs[-1] <= tolerance * costs[-2]:
             converged = True
             break
 
-    moved = free[:-1].reshape(T, CAMERA_PARAMS)[:, 0]
-    refined = camera_poses.clone()
-    refined[moved] = torch.linalg.inv(state.w2c[moved])
-    return BAResult(
-        refined.to(dtype),
-        state.landmarks.to(dtype),
-        float(state.log_focal.exp()),
-        state.depth_scale.to(dtype),
-        (state.depth_shift * depth_unit).to(dtype),
-        costs,
-        converged,
-    )
+    return as_result(converged)
