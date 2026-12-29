@@ -13,6 +13,7 @@ Do not choose settings or variants on `--split eval`: those are the 14 sequences
     tracks     median pixel error of pi4's 2D tracks                  vs ground truth
     geometry   median pixel error of pi4's depth + poses, projected   vs ground truth
     ATE        camera trajectory error (Sintel units, after a similarity transform; as in the Pi3 harness)
+    rotation   error of the camera's turn from frame to frame, in degrees (the harness' "RPE rot")
     AbsRel     relative depth error after one median scale per video (NOT the harness' number)
 
 The pixel errors are only valid for static points: moving ones are removed with pi4's dynamic mask and a depth
@@ -34,7 +35,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
 from pi4x.ba import BAConfig, refine
-from pi4x.ba.metrics import abs_rel, ate, center_errors
+from pi4x.ba.metrics import abs_rel, ate, center_errors, rotation_error
 from pi4x.ba.problem import estimate_intrinsics
 from pi4x.ba.solver import project, to_camera
 from pi4x.datasets.sintel import DEV_SEQUENCES, SEQUENCES, load_ground_truth, static_correspondences
@@ -121,6 +122,7 @@ def compare(pi4: CachedPi4, sequence: str, configs: dict[str, BAConfig], data: P
                     "sequence": sequence,
                     "model": name,
                     "ate": ate(poses, gt_poses),
+                    "rotation": rotation_error(poses, gt_poses),
                     "abs_rel": abs_rel(geometry["local_points"][0, ..., 2].cpu().numpy(), gt_depth),
                     **pixel_errors(predictions, geometry, K, gt, trust, image_hw),
                     "focal": float(K[:, 0, 0].median()),
@@ -216,6 +218,7 @@ def main(pi4: CachedPi4 | None = None, device: str | None = None, argv=None):
         )
     models = ["pi4", *configs]
     print_table("ATE (lower is better, * = skipped, too few landmarks)", rows, "ate", models, 4)
+    print_table("Rotation error between frames in degrees (lower is better)", rows, "rotation", models, 4)
     print_table("AbsRel depth (lower is better)", rows, "abs_rel", models, 4)
     return rows
 

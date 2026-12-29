@@ -11,7 +11,7 @@ import numpy as np
 import torch
 
 from pi4x.ba import BAConfig, bundle_adjustment, refine
-from pi4x.ba.metrics import abs_rel, ate
+from pi4x.ba.metrics import abs_rel, ate, rotation_error
 from pi4x.ba.problem import estimate_intrinsics
 from pi4x.ba.solver import (
     Data,
@@ -297,6 +297,16 @@ def test_variants_and_cache():
     assert depth_error("pi4x-ba") == depth_error("pi4x-ba-prior")
     assert math.isclose(depth_error("pi4x-ba"), original, rel_tol=1e-4)
     assert depth_error("pi4x-ba-prior-depth") < original / 2
+
+
+def test_rotation_error():
+    poses = cameras(12).numpy()
+    whole_scene_turned = se3_exp(randn(6, seed=11)).numpy() @ poses
+    assert rotation_error(whole_scene_turned, poses) < 1e-6
+    jump = poses.copy()  # one camera turned by 6 degrees: wrong in 2 of the 11 steps
+    turn = torch.tensor([0, 0, 0, 0, math.radians(6), 0], dtype=torch.float64)
+    jump[5] = jump[5] @ se3_exp(turn).numpy()
+    assert math.isclose(rotation_error(jump, poses), 6 * math.sqrt(2 / 11), rel_tol=1e-6)
 
 
 def test_sintel_correspondences():

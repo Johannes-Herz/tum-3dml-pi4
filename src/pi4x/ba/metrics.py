@@ -25,6 +25,24 @@ def ate(poses: np.ndarray, gt_poses: np.ndarray) -> float:
     return float(np.sqrt((center_errors(poses, gt_poses) ** 2).mean()))
 
 
+def rotation_error(poses: np.ndarray, gt_poses: np.ndarray) -> float:
+    """RMSE in degrees of how much the camera turns from one frame to the next (the harness' "RPE rot").
+
+    Needs no alignment, and also works if the camera only turns and never moves.
+    """
+
+    def turns(p):
+        R = p[:, :3, :3].astype(np.float64)
+        return R[:-1].transpose(0, 2, 1) @ R[1:]
+
+    difference = turns(gt_poses).transpose(0, 2, 1) @ turns(poses)
+    # angle from sine and cosine: the cosine alone is inaccurate for tiny angles
+    skew = difference - difference.transpose(0, 2, 1)
+    sine = np.linalg.norm(np.stack([skew[:, 2, 1], skew[:, 0, 2], skew[:, 1, 0]], -1), axis=-1) / 2
+    cosine = (np.trace(difference, axis1=1, axis2=2) - 1) / 2
+    return float(np.sqrt((np.degrees(np.arctan2(sine, cosine)) ** 2).mean()))
+
+
 def abs_rel(depth: np.ndarray, gt_depth: np.ndarray, max_depth: float = 70.0) -> float:
     """Mean relative depth error of a video [T,H,W] after ONE median scale for all frames.
 
