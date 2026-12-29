@@ -2,7 +2,7 @@
 # Download the small evaluation datasets into data/ (on the cluster: a link to /cluster/5X/<user>/pi4-data).
 #
 #   bash <path>/download_eval_data.sh sintel nrgbd segtrackv2     # pick any of them
-#   bash <path>/download_eval_data.sh tracking                    # optional, see below
+#   bash <path>/download_eval_data.sh tracking_mini               # 6 small clips; "tracking" = all 50
 #
 # Run it inside a session (salloc), not on the login node.
 set -euo pipefail
@@ -49,22 +49,13 @@ segtrackv2() {  # moving-object segmentation (J / F / J&F) - ~200 MB
   (cd "$ROOT" && uv run python "$CHECK" segtrackv2) || true
 }
 
-tracking() {  # 2D/3D tracking (APD / AJ): Track4World's released subsets.
-  # The full zip is 31.5 GB (it also holds flow and point-cloud sets). This reads the zip's index over
-  # HTTP and extracts only the three 3D-tracking folders the paper uses (ADT, PointOdyssey, PStudio).
-  mkdir -p "$DATA/track4world" && cd "$DATA/track4world"
-  uv run --no-project --with remotezip python - << 'EOF'
-from remotezip import RemoteZip
-url = "https://huggingface.co/TencentARC/Track4World/resolve/main/evaluation_datasets.zip"
-want = ("adt_mini", "po_mini", "pstudio_mini")
-with RemoteZip(url) as z:
-    names = [n for n in z.namelist() if any(f"/{w}/" in f"/{n}" for w in want)]
-    print(f"extracting {len(names)} files ...")
-    for n in names:
-        z.extract(n, ".")
-EOF
+fetch_tracking() {  # reads single clips out of Track4World's 31.5 GB zip over HTTP
+  (cd "$ROOT" && uv run --no-project --with remotezip --with numpy --with pillow \
+    python "$ROOT/scripts/python/download_tracking.py" "$@")
   (cd "$ROOT" && uv run python "$CHECK" tracking) || true
 }
+tracking_mini() { fetch_tracking --clips mini; }  # 6 PStudio clips, ~30 MB: tests the pipeline
+tracking() { fetch_tracking --clips all; }        # 2D/3D tracking (APD / AJ): all 50 PStudio clips, 266 MB
 
-[ $# -eq 0 ] && { echo "usage: $0 sintel nrgbd segtrackv2 [tracking]"; exit 1; }
+[ $# -eq 0 ] && { echo "usage: $0 sintel nrgbd segtrackv2 tracking_mini tracking"; exit 1; }
 for ds in "$@"; do echo "=== $ds"; "$ds"; done

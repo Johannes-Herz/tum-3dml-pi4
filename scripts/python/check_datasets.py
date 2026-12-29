@@ -4,7 +4,7 @@
     uv run python scripts/python/check_datasets.py sintel nrgbd       # some
     uv run --no-project --with numpy python scripts/python/check_datasets.py sintel   # on Windows
 
-Only the Sintel check needs NumPy (to read .dpt/.cam files); the others use the standard library.
+The Sintel and tracking checks need NumPy; the others use the standard library.
 Sintel and NRGBD are checked against exactly what the Pi3 harness loaders need.
 """
 
@@ -196,24 +196,38 @@ def check_segtrackv2() -> bool:
 
 
 def check_tracking() -> bool:
-    root = DATA / "track4world"
+    import numpy as np
+
+    root = DATA / "track4world" / "evaluation" / "track"
     print(f"\n=== Track4World tracking subsets ({root})")
-    if not root.is_dir():
-        print("MISSING - run: bash scripts/bash/download_eval_data.sh tracking")
+    if not any(root.glob("pstudio_mini/*.npz")):
+        print("MISSING - run: bash scripts/bash/download_eval_data.sh tracking_mini")
         return False
     ok = True
-    for name in ["adt_mini", "po_mini", "pstudio_mini"]:
-        hits = [p for p in root.rglob(name) if p.is_dir()]
-        if not hits:
-            print(f"{name:<14} MISSING")
-            ok = False
+    print(f"{'set':<14} {'clips':>6} {'frames':>8} {'points':>10} {'size':>8}")
+    for name in ["pstudio_mini", "adt_mini", "po_mini"]:  # only PStudio is required
+        files = sorted((root / name).glob("*.npz"))
+        if not files:
+            print(f"{name:<14} not downloaded (optional)")
             continue
-        d = hits[0]
-        files = [f for f in d.rglob("*") if f.is_file()]
-        kinds = sorted({f.suffix for f in files})
-        print(
-            f"{name:<14} {len(files):>5} files  {size(d):>8}  types {kinds}  e.g. {files[0].relative_to(d) if files else '-'}"
-        )
+        shapes = []
+        for f in files:
+            try:
+                with np.load(f) as d:
+                    shape, tracks = d["visibility"].shape, d["tracks_XYZ"].shape
+                    if tracks != (*shape, 3) or len(d["images_jpeg_bytes"]) != shape[0]:
+                        raise ValueError(f"shapes do not match: {shape}, {tracks}")
+                    if shape[0] < 50:
+                        raise ValueError(f"only {shape[0]} frames, the eval needs 50")
+                    shapes.append(shape)
+            except Exception as e:
+                print(f"{f.name}  <-- PROBLEM: {e}")
+                ok = False
+        if shapes:
+            t, n = zip(*shapes)
+            print(
+                f"{name:<14} {len(files):>3}/50 {min(t):>4}-{max(t)} {min(n):>5}-{max(n)} {size(root / name):>8}"
+            )
     return ok
 
 
