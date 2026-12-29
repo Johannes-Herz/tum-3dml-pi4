@@ -137,7 +137,14 @@ def compare(pi4: CachedPi4, sequence: str, configs: dict[str, BAConfig], data: P
 
 
 def print_table(title: str, rows: list[dict], key: str, models: list[str], digits: int):
-    """Sequences x models; * marks variants that kept pi4's poses because there were too few landmarks."""
+    """Sequences x models; * marks variants that kept pi4's poses because there were too few landmarks.
+
+    "-": the score does not exist (ATE of a camera that never moves). Those are left out of the mean.
+    """
+
+    def text(value):
+        return "-" if np.isnan(value) else f"{value:.{digits}f}"
+
     print(f"\n{title}")
     short = [m.removeprefix("pi4x-") for m in models]
     widths = [max(9, len(s) + 1) for s in short]
@@ -148,10 +155,13 @@ def print_table(title: str, rows: list[dict], key: str, models: list[str], digit
         cells = [table[sequence, m] for m in models]
         print(
             f"{sequence:<12}"
-            + "".join(f"{r[key]:>{w - 1}.{digits}f}{'*' if r['skipped'] else ' '}" for r, w in zip(cells, widths))
+            + "".join(f"{text(r[key]):>{w - 1}}{'*' if r['skipped'] else ' '}" for r, w in zip(cells, widths))
         )
-    means = [np.mean([table[s, m][key] for s in sequences]) for m in models]
-    print(f"{'mean':<12}" + "".join(f"{x:>{w - 1}.{digits}f} " for x, w in zip(means, widths)))
+    scored = [s for s in sequences if not np.isnan(table[s, models[0]][key])]
+    if not scored:
+        return
+    means = [np.mean([table[s, m][key] for s in scored]) for m in models]
+    print(f"{'mean':<12}" + "".join(f"{text(x):>{w - 1}} " for x, w in zip(means, widths)))
 
 
 def parse_settings(items: list[str]) -> dict:
@@ -217,7 +227,7 @@ def main(pi4: CachedPi4 | None = None, device: str | None = None, argv=None):
             f" {r['focal']:>6.0f} {r['focal_gt']:>6.0f} | {variant['landmarks']:>9}"
         )
     models = ["pi4", *configs]
-    print_table("ATE (lower is better, * = skipped, too few landmarks)", rows, "ate", models, 4)
+    print_table("ATE (lower is better, * = skipped, too few landmarks, - = camera does not move)", rows, "ate", models, 4)
     print_table("Rotation error between frames in degrees (lower is better)", rows, "rotation", models, 4)
     print_table("AbsRel depth (lower is better)", rows, "abs_rel", models, 4)
     return rows

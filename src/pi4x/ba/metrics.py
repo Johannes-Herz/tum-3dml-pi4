@@ -16,7 +16,12 @@ def align_centers(poses: np.ndarray, gt_poses: np.ndarray) -> np.ndarray:
 
 
 def center_errors(poses: np.ndarray, gt_poses: np.ndarray) -> np.ndarray:
-    """Distance [T] of the camera centers after alignment."""
+    """Distance [T] of the camera centers after alignment. NaN if the true camera never moves.
+
+    The alignment would then shrink every prediction to a point and call it perfect.
+    """
+    if np.ptp(gt_poses[:, :3, 3], axis=0).max() < 1e-6:
+        return np.full(len(poses), np.nan)
     return np.linalg.norm(align_centers(poses, gt_poses) - gt_poses[:, :3, 3], axis=-1)
 
 

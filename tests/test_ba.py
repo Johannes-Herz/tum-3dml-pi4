@@ -299,6 +299,14 @@ def test_variants_and_cache():
     assert depth_error("pi4x-ba-prior-depth") < original / 2
 
 
+def test_ate_needs_a_moving_camera():
+    poses = cameras(12).numpy()
+    still = poses.copy()
+    still[:, :3, 3] = 1.0
+    assert math.isnan(ate(poses, still))
+    assert ate(still, poses) > 0
+
+
 def test_rotation_error():
     poses = cameras(12).numpy()
     whole_scene_turned = se3_exp(randn(6, seed=11)).numpy() @ poses

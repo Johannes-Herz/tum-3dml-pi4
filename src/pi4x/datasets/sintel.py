@@ -12,8 +12,12 @@ SEQUENCES = [
     "market_5", "market_6", "shaman_3", "sleeping_1", "sleeping_2", "temple_2", "temple_3",
 ]  # fmt: skip
 
-# not in the evaluation, and the camera moves (in the other 5 of Sintel's 23 its position is fixed)
-DEV_SEQUENCES = ["alley_1", "bamboo_1", "bamboo_2", "mountain_1"]
+# the other 9 of Sintel's 23 sequences: for development
+DEV_SEQUENCES = [
+    "alley_1", "bamboo_1", "bamboo_2", "mountain_1",
+    # the camera stays in one place (no ATE): it turns fast in ambush_2 and hardly at all in the others
+    "ambush_2", "ambush_7", "bandage_1", "bandage_2", "shaman_2",
+]  # fmt: skip
 
 
 def read_cam(path: Path) -> tuple[np.ndarray, np.ndarray]:
