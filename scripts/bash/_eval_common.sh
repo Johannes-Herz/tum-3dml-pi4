@@ -1,5 +1,6 @@
 # Shared helpers for the eval_*.sh scripts. Sourced, not run directly.
 #   MODELS="pi4" bash scripts/bash/eval_sintel.sh     # only pi4 (default: "pi3 pi4"; pi3 = harness check)
+#   MODELS="pi4 pi4x-ba" bash ...                       # pi4 with and without bundle adjustment
 #   DRY_RUN=1 bash scripts/bash/eval_sintel.sh        # print the commands without running them
 set -euo pipefail
 
