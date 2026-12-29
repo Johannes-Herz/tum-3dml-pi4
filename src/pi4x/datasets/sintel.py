@@ -6,11 +6,14 @@ import numpy as np
 
 TAG = 202021.25  # magic number at the start of .dpt and .cam files
 
-# the 14 sequences used for depth and pose evaluation
+# the 14 sequences used for depth and pose evaluation: do not tune anything on them
 SEQUENCES = [
     "alley_2", "ambush_4", "ambush_5", "ambush_6", "cave_2", "cave_4", "market_2",
     "market_5", "market_6", "shaman_3", "sleeping_1", "sleeping_2", "temple_2", "temple_3",
 ]  # fmt: skip
+
+# not in the evaluation, and the camera moves (in the other 5 of Sintel's 23 its position is fixed)
+DEV_SEQUENCES = ["alley_1", "bamboo_1", "bamboo_2", "mountain_1"]
 
 
 def read_cam(path: Path) -> tuple[np.ndarray, np.ndarray]:

@@ -21,6 +21,15 @@ class BAConfig:
     landmarks_per_query: int = 1000
     min_views: int = 3
     min_landmarks: int = 50  # fewer: keep pi4's poses
+    # what to optimize besides poses and landmarks, and whether to hold the poses near pi4's
+    pose_prior: bool = False
+    refine_focal: bool = False
+    refine_depth: bool = False
+    # how far things may move from pi4's prediction (only used if switched on above)
+    center_sigma: float = 0.02  # camera center, relative to the median scene depth
+    rotation_sigma: float = 0.02  # rad
+    focal_sigma: float = 0.1  # relative
+    depth_scale_sigma: float = 0.1  # relative
     # solver
     pixel_sigma: float = 1.0
     depth_sigma: float = 0.1  # how far (relative) a landmark may move from pi4's depth
@@ -151,13 +160,28 @@ def build_problem(predictions: list[dict], config: BAConfig) -> BAProblem:
     return BAProblem(torch.cat(landmarks), *(torch.cat(x, dim=1) for x in rest))
 
 
+def correct_points(local_points: torch.Tensor, result: BAResult) -> torch.Tensor:
+    """Apply the refined depth scale + shift and focal length to local_points [T,H,W,3].
+
+    A pixel's ray is (x/z, y/z) = (pixel - center) / focal, so a longer focal length narrows it.
+    """
+    scale, shift = result.depth_scale[:, None, None], result.depth_shift[:, None, None]
+    z = local_points[..., 2]
+    # a negative shift must not push near points through the camera
+    new_z = torch.maximum(scale * z + shift, 0.1 * z)
+    rays = local_points[..., :2] / z[..., None] / result.focal_factor
+    corrected = torch.cat([rays * new_z[..., None], new_z[..., None]], dim=-1)
+    return torch.where((z > 1e-6)[..., None], corrected, local_points)
+
+
 def refine(
     predictions: list[dict], config: BAConfig | None = None
 ) -> tuple[dict, BAProblem, BAResult | None]:
-    """Refine pi4's camera poses. Only batch size 1.
+    """Refine pi4's camera poses, and optionally its focal length and depth. Only batch size 1.
 
     predictions: outputs of model(images, query_frame=q) for one or more q, on the same images.
-    Returns the first prediction's geometry with new `camera_poses`, the problem, and the solver result.
+    Returns the first prediction's geometry with new `camera_poses` (and `local_points`, if focal length or
+    depth are refined), the problem, and the solver result.
     The result is None if there were too few landmarks; the poses are then pi4's own.
     Tracks are left out of the returned dict: `tracks_3d` would no longer match the new poses.
     """
@@ -178,10 +202,19 @@ def refine(
         problem.mask,
         estimate_intrinsics(first["local_points"][0], first["confidence"][0], config.confidence),
         problem.depths,
+        pose_prior=config.pose_prior,
+        refine_focal=config.refine_focal,
+        refine_depth=config.refine_depth,
+        center_sigma=config.center_sigma,
+        rotation_sigma=config.rotation_sigma,
+        focal_sigma=config.focal_sigma,
+        depth_scale_sigma=config.depth_scale_sigma,
         pixel_sigma=config.pixel_sigma,
         depth_sigma=config.depth_sigma,
         huber_delta=config.huber_delta,
         max_iterations=config.max_iterations,
     )
     refined["camera_poses"] = result.camera_poses[None]
+    if config.refine_focal or config.refine_depth:
+        refined["local_points"] = correct_points(first["local_points"][0], result)[None]
     return refined, problem, result

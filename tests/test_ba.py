@@ -4,15 +4,26 @@ uv run --with pytest pytest tests          (Windows: .venv/Scripts/python tests/
 """
 
 import math
+import tempfile
+from pathlib import Path
 
 import numpy as np
 import torch
 
 from pi4x.ba import BAConfig, bundle_adjustment, refine
-from pi4x.ba.metrics import ate
+from pi4x.ba.metrics import abs_rel, ate
 from pi4x.ba.problem import estimate_intrinsics
-from pi4x.ba.solver import compute_jacobians, compute_residuals, project, se3_exp, to_camera
-from pi4x.models import Pi4BA
+from pi4x.ba.solver import (
+    Data,
+    Prior,
+    State,
+    compute_jacobians,
+    compute_residuals,
+    project,
+    se3_exp,
+    to_camera,
+)
+from pi4x.models import BA_VARIANTS, CachedPi4, Pi4BA
 from pi4x.datasets.sintel import static_correspondences
 
 K = torch.tensor([[250.0, 0, 128], [0, 260.0, 64], [0, 0, 1]], dtype=torch.float64)
@@ -49,22 +60,77 @@ def point_scene(frames=12, landmarks=300):
 
 def test_jacobians_match_autograd():
     poses, world, points, pixels, mask = point_scene(3, 5)
-    mask = torch.ones_like(mask)
     w2c = torch.linalg.inv(poses)
-    depths = points[..., 2] * 1.1
+    T, N = mask.shape
+    zoom = K.repeat(T, 1, 1) * torch.tensor([1.0, 1.1, 1.3])[:, None, None]
+    zoom[:, 2, 2] = 1
+    unit = torch.tensor([5.0, 6.0, 7.0], dtype=torch.float64)
+    data = Data(zoom, pixels, torch.ones_like(mask), points[..., 2] * 1.1, unit, 2.0, 0.1)
+    state = State(
+        w2c, world, torch.tensor(0.05, dtype=torch.float64),
+        torch.tensor([1.0, 1.1, 0.9], dtype=torch.float64), 0.1 * randn(3, seed=8),
+    )  # fmt: skip
+    sigma = torch.tensor([0.1] * 3 + [0.02] * 3 + [0.1, 0.2], dtype=torch.float64)
+    prior = Prior(torch.linalg.inv(perturb(poses, 0.1, 0.2)), sigma, 0.1, 7.0, 9.0)
 
-    def residuals(xi, landmarks):
-        moved = to_camera(se3_exp(xi) @ w2c, landmarks)
-        return compute_residuals(moved, K, pixels, mask, depths, 2.0, 0.1)
+    def residuals(camera, focal, landmarks):
+        moved = state.step(camera, focal, landmarks)
+        return compute_residuals(moved, data)[1], prior.residuals(moved)[0]
 
-    auto_pose, auto_landmark = torch.autograd.functional.jacobian(
-        residuals, (torch.zeros(3, 6, dtype=torch.float64), world)
+    zeros = (torch.zeros(T, 8).double(), torch.zeros(()).double(), torch.zeros(N, 3).double())
+    auto, auto_prior = torch.autograd.functional.jacobian(residuals, zeros)
+    j_camera, j_focal, j_landmark = compute_jacobians(compute_residuals(state, data)[0], state, data)
+    j_prior = prior.jacobian(state)
+    torch.testing.assert_close(auto[1], j_focal[..., 0])
+    for t in range(T):
+        torch.testing.assert_close(auto_prior[0][t, :, t], j_prior[t])
+        for n in range(N):
+            torch.testing.assert_close(auto[0][t, n, :, t], j_camera[t, n])
+            torch.testing.assert_close(auto[2][t, n, :, n], j_landmark[t, n])
+
+
+def test_refines_focal_length():
+    poses, world, points, pixels, mask = point_scene()
+    wrong = K.clone()
+    wrong[0, 0] *= 0.9
+    wrong[1, 1] *= 0.9
+    args = (perturb(poses, 0.02, 0.005), world, pixels, mask, wrong, points[..., 2])
+    fixed = bundle_adjustment(*args)
+    refined = bundle_adjustment(*args, refine_focal=True, focal_sigma=10.0)
+    assert fixed.focal_factor == 1
+    assert abs(refined.focal_factor - 1 / 0.9) < 0.01, refined.focal_factor
+    assert ate(refined.camera_poses.numpy(), poses.numpy()) < ate(fixed.camera_poses.numpy(), poses.numpy()) / 5
+
+
+def test_refines_depth_per_frame():
+    """Every frame's depth is off by its own scale and shift. They are recovered up to one global scale."""
+    poses, world, points, pixels, mask = point_scene()
+    scale = 1 + 0.1 * randn(len(poses), seed=9).clamp(-2, 2)
+    shift = 0.3 * randn(len(poses), seed=10).clamp(-2, 2)
+    z = points[..., 2]
+    depths = (z - shift[:, None]) / scale[:, None]
+    result = bundle_adjustment(
+        perturb(poses), world, pixels, mask, K, depths, refine_depth=True, depth_scale_sigma=10.0
     )
-    j_pose, j_landmark = compute_jacobians(points, w2c[:, :3, :3], K, mask, depths, 2.0, 0.1)
-    for t in range(3):
-        for n in range(5):
-            torch.testing.assert_close(auto_pose[t, n, :, t], j_pose[t, n])
-            torch.testing.assert_close(auto_landmark[t, n, :, n], j_landmark[t, n])
+    corrected = result.depth_scale[:, None] * depths + result.depth_shift[:, None]
+    ratio = (corrected / z)[mask]
+    assert (depths / z)[mask].std() > 0.05
+    assert ratio.std() / ratio.mean() < 1e-3, ratio.std()
+
+
+def test_pose_prior_holds_cameras():
+    """With misleading tracks, a tight prior keeps the start and a loose one does not."""
+    poses, world, points, pixels, mask = point_scene()
+    drifting = pixels + torch.linspace(0, 6, len(poses), dtype=torch.float64)[:, None, None]
+    args = (poses, world, drifting, mask, K, points[..., 2])
+
+    def moved(**kwargs):
+        return float((bundle_adjustment(*args, **kwargs).camera_poses - poses).abs().max())
+
+    free, held = moved(), moved(pose_prior=True, center_sigma=1e-4, rotation_sigma=1e-4)
+    loose = moved(pose_prior=True, center_sigma=100, rotation_sigma=100)
+    assert held < free / 20, (free, held)
+    assert abs(loose - free) < 0.05 * free, (free, loose)
 
 
 def test_recovers_exact_scene_from_perturbed_start():
@@ -184,23 +250,53 @@ def test_refine_keeps_poses_if_everything_moves():
     assert torch.equal(refined["camera_poses"], prediction["camera_poses"])
 
 
-def test_pi4x_ba_model():
-    poses, z, local, _ = plane_scene()
-    start = perturb(poses)
-    queries = []
+class FakePi4(torch.nn.Module):
+    """Returns the plane scene; its depth maps are off by a different factor in every frame."""
 
-    class FakePi4(torch.nn.Module):
-        def forward(self, images, query_frame=None):
-            queries.append(query_frame)
-            return fake_prediction(query_frame or 0, poses, start, z, local)
+    def __init__(self):
+        super().__init__()
+        self.poses, z, local, _ = plane_scene()
+        self.z, self.local = z, local
+        self.start = perturb(self.poses)
+        self.factor = torch.linspace(0.9, 1.1, len(z), dtype=torch.float64)[:, None, None, None]
+        self.queries = []
 
-    model = Pi4BA(FakePi4())
-    out = model(torch.zeros(1, 8, 3, HEIGHT, WIDTH))
-    assert queries == [0, 4, 7]
-    assert set(out) == {"local_points", "camera_poses", "metric_scale", "confidence"}
-    assert ate(out["camera_poses"][0].numpy(), poses.numpy()) < ate(start.numpy(), poses.numpy()) / 20
-    model(torch.zeros(1, 1, 3, HEIGHT, WIDTH))  # a single image: plain pi4
-    assert queries[3:] == [None]
+    def forward(self, images, query_frame=None):
+        self.queries.append(query_frame)
+        out = fake_prediction(query_frame or 0, self.poses, self.start, self.z, self.local)
+        return {**out, "local_points": (self.local * self.factor)[None].float()}
+
+
+def test_variants_and_cache():
+    fake, images = FakePi4(), torch.rand(1, 8, 3, HEIGHT, WIDTH)
+    gt_depth = fake.z.numpy()
+    with tempfile.TemporaryDirectory() as folder:
+        out = {}
+        for name, config in BA_VARIANTS.items():
+            # a new object each time, as in separate runs of the harness
+            model = Pi4BA(CachedPi4(lambda: fake, "fake", cache_dir=Path(folder)), config)
+            out[name] = model(images)
+            assert set(out[name]) == {"local_points", "camera_poses", "metric_scale", "confidence"}
+            assert all(torch.isfinite(x).all() for x in out[name].values())
+        assert fake.queries == [0, 4, 7]  # pi4 ran for the first variant only
+        assert len(list(Path(folder).iterdir())) == 1
+
+        uncached = Pi4BA(CachedPi4(lambda: fake, "fake", cache_dir=None), BA_VARIANTS["pi4x-ba"])(images)
+        for key, value in uncached.items():
+            assert torch.equal(value, out["pi4x-ba"][key]), key
+
+        model(images.flip(1))  # other images: not taken from the cache
+        assert len(fake.queries) == 9
+        model(images[:, :1])  # a single image: plain pi4
+        assert fake.queries[9:] == [None]
+
+    def depth_error(name):
+        return abs_rel(out[name]["local_points"][0, ..., 2].numpy(), gt_depth)
+
+    original = abs_rel((fake.local * fake.factor)[..., 2].numpy(), gt_depth)
+    assert depth_error("pi4x-ba") == depth_error("pi4x-ba-prior")
+    assert math.isclose(depth_error("pi4x-ba"), original, rel_tol=1e-4)
+    assert depth_error("pi4x-ba-prior-depth") < original / 2
 
 
 def test_sintel_correspondences():

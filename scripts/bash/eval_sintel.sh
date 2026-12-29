@@ -17,9 +17,11 @@ DS='eval_datasets=[sintel]'
 check_data sintel
 
 for m in $MODELS; do
-  echo; echo "=== $m: monocular depth"
-  py monodepth/infer.py  model=$m "$DS"
-  py monodepth/eval.py   model=$m "$DS"
+  if [[ $m != pi4x-ba* ]]; then  # single images: bundle adjustment does nothing, same as pi4
+    echo; echo "=== $m: monocular depth"
+    py monodepth/infer.py  model=$m "$DS"
+    py monodepth/eval.py   model=$m "$DS"
+  fi
   echo; echo "=== $m: video depth"
   py videodepth/infer.py model=$m "$DS"
   py videodepth/eval.py  model=$m "$DS"
@@ -31,7 +33,7 @@ echo; echo "=================== Results ==================="
 echo "Paper pi4: mono AbsRel 0.256 / d1 68.0 | video AbsRel 0.160 / d1 77.0 | ATE 0.0318, RPE-t 0.0166, RPE-r 0.2527"
 echo "Paper pi3: video AbsRel 0.211 / d1 72.7 | ATE 0.0733, RPE-t 0.0390, RPE-r 0.2773"
 for m in $MODELS; do
-  show "$m mono depth"        "$m/monodepth/sintel-metric.csv"
+  [[ $m == pi4x-ba* ]] || show "$m mono depth"        "$m/monodepth/sintel-metric.csv"
   show "$m video depth"       "$m/videodepth/sintel-metric-scale&shift.csv"
   show "$m camera trajectory" "$m/relpose-distance/sintel-metric.csv"
 done
